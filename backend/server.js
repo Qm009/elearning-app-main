@@ -61,6 +61,15 @@ mongoose.connect(mongoURI, {
 })
 .catch(err => console.log('❌ MongoDB connection error:', err));
 
+// Health check (requis par Railway / Docker)
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected' });
+});
+
+app.get('/', (req, res) => {
+  res.json({ message: 'E-Learning API is running 🚀', version: '1.0.0' });
+});
+
 // Routes
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/users', require('./routes/users'));

@@ -1,0 +1,105 @@
+name: CI/CD - Deploy E-Learning App
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  # ─────────────────────────────────────────
+  # Job 1 : Build & test le backend
+  # ─────────────────────────────────────────
+  build-backend:
+    name: Build Backend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --production
+
+      - name: Verify server.js exists
+        run: test -f server.js && echo "✅ server.js found" || exit 1
+
+  # ─────────────────────────────────────────
+  # Job 2 : Build le frontend
+  # ─────────────────────────────────────────
+  build-frontend:
+    name: Build Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./frontend
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        env:
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: npm run build
+
+      - name: Archive build artifacts
+        uses: actions/upload-artifact@v3
+        with:
+          name: frontend-dist
+          path: frontend/dist/
+          retention-days: 1
+
+  # ─────────────────────────────────────────
+  # Job 3 : Deploy frontend sur Vercel
+  # ─────────────────────────────────────────
+  deploy-frontend-vercel:
+    name: Deploy Frontend → Vercel
+    runs-on: ubuntu-latest
+    needs: [build-frontend]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Deploy to Vercel
+        uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          working-directory: ./frontend
+          vercel-args: '--prod'
+
+  # ─────────────────────────────────────────
+  # Job 4 : Notifier le déploiement Railway
+  # (Railway se déploie automatiquement via GitHub)
+  # ─────────────────────────────────────────
+  notify-railway:
+    name: Notify Railway Deploy
+    runs-on: ubuntu-latest
+    needs: [build-backend]
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Railway auto-deploys on push
+        run: |
+          echo "✅ Railway détecte automatiquement le push sur main"
+          echo "   Backend sera déployé automatiquement via Railway"
+          echo "   URL Backend : ${{ secrets.RAILWAY_BACKEND_URL }}"
